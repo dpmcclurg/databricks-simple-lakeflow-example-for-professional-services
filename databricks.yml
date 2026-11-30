@@ -1,0 +1,55 @@
+# A gold layer for a professional services timekeeping model, built on
+# Lakeflow Spark Declarative Pipelines and Lakeflow Jobs: dimensions, facts,
+# history, a readiness check, metric views, and the pipeline event log for
+# operations. Synthetic data only.
+bundle:
+  name: gold_on_lakeflow
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: >-
+      Existing Unity Catalog catalog to deploy into. The bundle creates schemas
+      in it and never creates or drops the catalog.
+  prefix:
+    description: Prefix for the four schemas (<prefix>_silver, _gold, _platinum, _ops).
+    default: timekeeping
+  trigger_pause_status:
+    description: >-
+      PAUSED (run the domain jobs by hand) or UNPAUSED (table update triggers
+      start them when silver changes).
+    default: PAUSED
+  alert_pause_status:
+    description: PAUSED (evaluate alerts with "Run now") or UNPAUSED (every 15 minutes).
+    default: PAUSED
+
+targets:
+  # A shared copy that everyone in the workspace can run.
+  #   databricks bundle deploy -t fevm --var catalog=<catalog>
+  fevm:
+    default: true
+    permissions:
+      - level: CAN_MANAGE
+        user_name: ${workspace.current_user.userName}
+      - level: CAN_MANAGE
+        group_name: users
+
+  # Your personal copy: resource names get a [dev <you>] prefix, schemas a
+  # dev_<you>_ prefix, and triggers and schedules pause.
+  #   databricks bundle deploy -t dev --var catalog=<catalog>
+  dev:
+    mode: development
+
+  # The production shape, as a template. Deploy it from CI as a service
+  # principal and set run_as so jobs and pipelines don't run as a person:
+  #   run_as:
+  #     service_principal_name: <application-id>
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      trigger_pause_status: UNPAUSED
+      alert_pause_status: UNPAUSED

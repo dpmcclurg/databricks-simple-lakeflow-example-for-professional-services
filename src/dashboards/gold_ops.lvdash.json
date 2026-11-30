@@ -1,0 +1,648 @@
+{
+  "datasets": [
+    {
+      "name": "ds_kpis",
+      "displayName": "KPIs",
+      "queryLines": [
+        "SELECT\n",
+        "  (SELECT count(*) FROM v_pipeline_updates WHERE started_at > current_timestamp() - INTERVAL 1 DAY) AS updates_24h,\n",
+        "  (SELECT count(*) FROM v_pipeline_updates WHERE started_at > current_timestamp() - INTERVAL 1 DAY AND state = 'FAILED') AS failed_updates_24h,\n",
+        "  (SELECT count(*) FROM v_errors WHERE timestamp > current_timestamp() - INTERVAL 1 DAY) AS errors_24h,\n",
+        "  (SELECT count(*) FROM v_refresh_technique_latest WHERE technique LIKE '%RECOMPUTE%' AND pipeline_name NOT LIKE '%gold_pitfalls%') AS gold_full_recompute"
+      ]
+    },
+    {
+      "name": "ds_last_update",
+      "displayName": "Last update per pipeline",
+      "queryLines": [
+        "SELECT pipeline_name, state, started_at, ended_at,\n",
+        "       round((unix_timestamp(ended_at) - unix_timestamp(started_at)) / 60.0, 1) AS minutes, error_events\n",
+        "FROM v_pipeline_updates\n",
+        "QUALIFY row_number() OVER (PARTITION BY pipeline_name ORDER BY started_at DESC) = 1\n",
+        "ORDER BY pipeline_name"
+      ]
+    },
+    {
+      "name": "ds_technique",
+      "displayName": "Refresh technique per table",
+      "queryLines": [
+        "SELECT pipeline_name, flow_name, technique, timestamp\n",
+        "FROM v_refresh_technique_latest\n",
+        "ORDER BY pipeline_name, flow_name"
+      ]
+    },
+    {
+      "name": "ds_rows",
+      "displayName": "Rows written (last 7 days)",
+      "queryLines": [
+        "SELECT pipeline_name, flow_name, count(*) AS updates, sum(output_rows) AS output_rows,\n",
+        "       sum(upserted_rows) AS upserted_rows, sum(deleted_rows) AS deleted_rows, sum(dropped_rows) AS dropped_rows\n",
+        "FROM v_flow_rows\n",
+        "WHERE timestamp > current_timestamp() - INTERVAL 7 DAYS\n",
+        "GROUP BY ALL\n",
+        "ORDER BY pipeline_name, flow_name"
+      ]
+    },
+    {
+      "name": "ds_expectations",
+      "displayName": "Expectation failures",
+      "queryLines": [
+        "SELECT timestamp, pipeline_name, dataset, expectation, passed_records, failed_records\n",
+        "FROM v_expectations\n",
+        "WHERE failed_records > 0\n",
+        "ORDER BY timestamp DESC\n",
+        "LIMIT 50"
+      ]
+    },
+    {
+      "name": "ds_errors",
+      "displayName": "Errors",
+      "queryLines": [
+        "SELECT timestamp, pipeline_name, flow_name, message, error_detail\n",
+        "FROM v_errors\n",
+        "ORDER BY timestamp DESC\n",
+        "LIMIT 50"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "ops",
+      "displayName": "Operations",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Gold on Lakeflow: operations\n",
+                "Everything here comes from the pipelines' published event logs (the ops schema). Did each pipeline run, what did it write, how did each materialized view refresh, which rows failed a rule, and what broke.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "updates-24h",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "sum(updates_24h)",
+                      "expression": "SUM(`updates_24h`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(updates_24h)",
+                  "displayName": "Updates (24h)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Updates (24h)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "failed-updates-24h",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "sum(failed_updates_24h)",
+                      "expression": "SUM(`failed_updates_24h`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(failed_updates_24h)",
+                  "displayName": "Failed updates (24h)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failed updates (24h)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "errors-24h",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "sum(errors_24h)",
+                      "expression": "SUM(`errors_24h`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(errors_24h)",
+                  "displayName": "Error events (24h)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Error events (24h)"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "gold-full-recompute",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "sum(gold_full_recompute)",
+                      "expression": "SUM(`gold_full_recompute`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(gold_full_recompute)",
+                  "displayName": "Gold tables on full recompute"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Gold tables on full recompute"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "last-update",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_last_update",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "state",
+                      "expression": "`state`"
+                    },
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "ended_at",
+                      "expression": "`ended_at`"
+                    },
+                    {
+                      "name": "minutes",
+                      "expression": "`minutes`"
+                    },
+                    {
+                      "name": "error_events",
+                      "expression": "`error_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "pipeline_name",
+                    "displayName": "Pipeline"
+                  },
+                  {
+                    "fieldName": "state",
+                    "displayName": "State"
+                  },
+                  {
+                    "fieldName": "started_at",
+                    "displayName": "Started"
+                  },
+                  {
+                    "fieldName": "ended_at",
+                    "displayName": "Ended"
+                  },
+                  {
+                    "fieldName": "minutes",
+                    "displayName": "Minutes"
+                  },
+                  {
+                    "fieldName": "error_events",
+                    "displayName": "Errors"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last update per pipeline"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "technique",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_technique",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "flow_name",
+                      "expression": "`flow_name`"
+                    },
+                    {
+                      "name": "technique",
+                      "expression": "`technique`"
+                    },
+                    {
+                      "name": "timestamp",
+                      "expression": "`timestamp`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "pipeline_name",
+                    "displayName": "Pipeline"
+                  },
+                  {
+                    "fieldName": "flow_name",
+                    "displayName": "Table"
+                  },
+                  {
+                    "fieldName": "technique",
+                    "displayName": "Technique"
+                  },
+                  {
+                    "fieldName": "timestamp",
+                    "displayName": "When"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Refresh technique per table"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "rows",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_rows",
+                  "fields": [
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "flow_name",
+                      "expression": "`flow_name`"
+                    },
+                    {
+                      "name": "updates",
+                      "expression": "`updates`"
+                    },
+                    {
+                      "name": "output_rows",
+                      "expression": "`output_rows`"
+                    },
+                    {
+                      "name": "upserted_rows",
+                      "expression": "`upserted_rows`"
+                    },
+                    {
+                      "name": "deleted_rows",
+                      "expression": "`deleted_rows`"
+                    },
+                    {
+                      "name": "dropped_rows",
+                      "expression": "`dropped_rows`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "pipeline_name",
+                    "displayName": "Pipeline"
+                  },
+                  {
+                    "fieldName": "flow_name",
+                    "displayName": "Table"
+                  },
+                  {
+                    "fieldName": "updates",
+                    "displayName": "Updates"
+                  },
+                  {
+                    "fieldName": "output_rows",
+                    "displayName": "Rows written"
+                  },
+                  {
+                    "fieldName": "upserted_rows",
+                    "displayName": "Upserted"
+                  },
+                  {
+                    "fieldName": "deleted_rows",
+                    "displayName": "Deleted"
+                  },
+                  {
+                    "fieldName": "dropped_rows",
+                    "displayName": "Dropped"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rows written (last 7 days)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "expectations",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_expectations",
+                  "fields": [
+                    {
+                      "name": "timestamp",
+                      "expression": "`timestamp`"
+                    },
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "dataset",
+                      "expression": "`dataset`"
+                    },
+                    {
+                      "name": "expectation",
+                      "expression": "`expectation`"
+                    },
+                    {
+                      "name": "passed_records",
+                      "expression": "`passed_records`"
+                    },
+                    {
+                      "name": "failed_records",
+                      "expression": "`failed_records`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "timestamp",
+                    "displayName": "When"
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "displayName": "Pipeline"
+                  },
+                  {
+                    "fieldName": "dataset",
+                    "displayName": "Table"
+                  },
+                  {
+                    "fieldName": "expectation",
+                    "displayName": "Expectation"
+                  },
+                  {
+                    "fieldName": "passed_records",
+                    "displayName": "Passed"
+                  },
+                  {
+                    "fieldName": "failed_records",
+                    "displayName": "Failed"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Expectation failures"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "errors",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_errors",
+                  "fields": [
+                    {
+                      "name": "timestamp",
+                      "expression": "`timestamp`"
+                    },
+                    {
+                      "name": "pipeline_name",
+                      "expression": "`pipeline_name`"
+                    },
+                    {
+                      "name": "flow_name",
+                      "expression": "`flow_name`"
+                    },
+                    {
+                      "name": "message",
+                      "expression": "`message`"
+                    },
+                    {
+                      "name": "error_detail",
+                      "expression": "`error_detail`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "timestamp",
+                    "displayName": "When"
+                  },
+                  {
+                    "fieldName": "pipeline_name",
+                    "displayName": "Pipeline"
+                  },
+                  {
+                    "fieldName": "flow_name",
+                    "displayName": "Table"
+                  },
+                  {
+                    "fieldName": "message",
+                    "displayName": "Message"
+                  },
+                  {
+                    "fieldName": "error_detail",
+                    "displayName": "Error detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Errors"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    }
+  ]
+}

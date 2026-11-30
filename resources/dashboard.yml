@@ -1,0 +1,8 @@
+resources:
+  dashboards:
+    gold_ops:
+      display_name: Gold on Lakeflow (operations)
+      file_path: ../src/dashboards/gold_ops.lvdash.json
+      warehouse_id: ${resources.sql_warehouses.gold_on_lakeflow_wh.id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${resources.schemas.ops.name}

@@ -1,0 +1,60 @@
+# Two SQL alerts over the ops views.
+#   - Pipeline errors: any ERROR event in the last hour. This is the page.
+#   - Full recompute: a gold materialized view (not a pitfall) that chose a
+#     full recompute in the last day. A drift signal, not a page: something
+#     upstream changed shape, or a query change lost incremental refresh.
+# Both notify whoever deployed the bundle. Add a notification destination
+# (Slack, Teams, PagerDuty) with destination_id under subscriptions.
+resources:
+  alerts:
+    pipeline_errors:
+      display_name: gold_on_lakeflow pipeline errors
+      warehouse_id: ${resources.sql_warehouses.gold_on_lakeflow_wh.id}
+      query_text: >-
+        SELECT count(*) AS errors
+        FROM ${var.catalog}.${resources.schemas.ops.name}.v_errors
+        WHERE timestamp > current_timestamp() - INTERVAL 1 HOUR
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: errors
+          display: errors
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: false
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      schedule:
+        pause_status: ${var.alert_pause_status}
+        quartz_cron_schedule: '0 0/15 * * * ?'
+        timezone_id: UTC
+
+    full_recompute:
+      display_name: gold_on_lakeflow full recompute
+      warehouse_id: ${resources.sql_warehouses.gold_on_lakeflow_wh.id}
+      query_text: >-
+        SELECT count(*) AS full_recomputes
+        FROM ${var.catalog}.${resources.schemas.ops.name}.v_refresh_technique
+        WHERE timestamp > current_timestamp() - INTERVAL 1 DAY
+          AND technique LIKE '%RECOMPUTE%'
+          AND pipeline_name NOT LIKE '%gold_pitfalls%'
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: full_recomputes
+          display: full_recomputes
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: false
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      schedule:
+        pause_status: ${var.alert_pause_status}
+        quartz_cron_schedule: '0 0/15 * * * ?'
+        timezone_id: UTC

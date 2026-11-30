@@ -1,0 +1,20 @@
+# Four schemas in an existing catalog. No grants blocks: bundle grants replace
+# every grant on the object, so they would remove access someone else gave.
+resources:
+  schemas:
+    silver:
+      name: ${var.prefix}_silver
+      catalog_name: ${var.catalog}
+      comment: Synthetic silver tables (stand-ins for ingested sources). Written with MERGE on stable keys.
+    gold:
+      name: ${var.prefix}_gold
+      catalog_name: ${var.catalog}
+      comment: Dimensions and facts, owned by the gold pipelines.
+    platinum:
+      name: ${var.prefix}_platinum
+      catalog_name: ${var.catalog}
+      comment: Metric views over gold. Created by the last task of each domain job.
+    ops:
+      name: ${var.prefix}_ops
+      catalog_name: ${var.catalog}
+      comment: Published pipeline event logs and the views over them.

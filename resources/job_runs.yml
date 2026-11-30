@@ -1,0 +1,12 @@
+# Runs the setup job as part of the first deploy and waits for it to finish.
+# The deploy fails if the run fails, and the two triggered jobs are created
+# only after it succeeds (lifecycle.depends_on in resources/jobs.yml): a table
+# update trigger can't be created on tables that don't exist yet.
+#
+# The run happens once. Later deploys leave it alone unless this block
+# changes. Note: job_runs is marked experimental in the Databricks CLI
+# changelog (direct deployment engine, CLI 1.12 and later).
+resources:
+  job_runs:
+    gold_on_lakeflow_setup_run:
+      job_id: ${resources.jobs.gold_on_lakeflow_setup.id}

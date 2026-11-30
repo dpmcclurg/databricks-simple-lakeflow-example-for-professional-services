@@ -1,0 +1,85 @@
+# One pipeline for the shared (conformed) dimensions and one per gold domain.
+# Each pipeline publishes its event log to the ops schema, so every run, row
+# count, refresh decision and expectation result is a table you can query.
+#
+# The SQL reads ${catalog}, ${silver_schema} and ${gold_schema} from the
+# pipeline configuration below; nothing in src/ hard-codes a name.
+resources:
+  pipelines:
+    gold_conformed:
+      name: gold_conformed
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.gold.name}
+      serverless: true
+      channel: CURRENT
+      root_path: ../src/gold_conformed
+      libraries:
+        - glob:
+            include: ../src/gold_conformed/**
+      configuration:
+        catalog: ${var.catalog}
+        silver_schema: ${resources.schemas.silver.name}
+        gold_schema: ${resources.schemas.gold.name}
+      event_log:
+        catalog: ${var.catalog}
+        schema: ${resources.schemas.ops.name}
+        name: event_log_gold_conformed
+
+    gold_engagement:
+      name: gold_engagement
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.gold.name}
+      serverless: true
+      channel: CURRENT
+      root_path: ../src/gold_engagement
+      libraries:
+        - glob:
+            include: ../src/gold_engagement/**
+      configuration:
+        catalog: ${var.catalog}
+        silver_schema: ${resources.schemas.silver.name}
+        gold_schema: ${resources.schemas.gold.name}
+      event_log:
+        catalog: ${var.catalog}
+        schema: ${resources.schemas.ops.name}
+        name: event_log_gold_engagement
+
+    gold_time:
+      name: gold_time
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.gold.name}
+      serverless: true
+      channel: CURRENT
+      root_path: ../src/gold_time
+      libraries:
+        - glob:
+            include: ../src/gold_time/**
+      configuration:
+        catalog: ${var.catalog}
+        silver_schema: ${resources.schemas.silver.name}
+        gold_schema: ${resources.schemas.gold.name}
+      event_log:
+        catalog: ${var.catalog}
+        schema: ${resources.schemas.ops.name}
+        name: event_log_gold_time
+
+    # Not part of any job. Each table here is a common way to lose incremental
+    # refresh; run the pipeline twice and read the reason in the event log.
+    gold_pitfalls:
+      name: gold_pitfalls
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.gold.name}
+      serverless: true
+      channel: CURRENT
+      root_path: ../src/gold_pitfalls
+      libraries:
+        - glob:
+            include: ../src/gold_pitfalls/**
+      configuration:
+        catalog: ${var.catalog}
+        silver_schema: ${resources.schemas.silver.name}
+        gold_schema: ${resources.schemas.gold.name}
+      event_log:
+        catalog: ${var.catalog}
+        schema: ${resources.schemas.ops.name}
+        name: event_log_gold_pitfalls
